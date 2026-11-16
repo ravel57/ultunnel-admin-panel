@@ -111,21 +111,30 @@ class ServerAddressTest {
 	}
 
 	@Test
-	fun movesTheAmneziaClientConfigAndRebuildsItsLink() {
-		val clientConfig = "[Interface]\nAddress = 10.8.0.2/32\nDNS = 1.1.1.1\n\n" +
-			"[Peer]\nPublicKey = peer\nAllowedIPs = 0.0.0.0/0\nEndpoint = 1.2.3.4:51820\n"
+	fun movesTheAmneziaClientConfigWithoutStoringItsLink() {
+		/* Keys are 44 base64 characters each, as the panel exports them. */
+		val clientConfig = "[Interface]\nAddress = 10.8.0.2/32\nDNS = 1.1.1.1\nPrivateKey = ${"k".repeat(44)}\n\n" +
+			"[Peer]\nPublicKey = ${"p".repeat(44)}\nPresharedKey = ${"s".repeat(44)}\n" +
+			"AllowedIPs = 0.0.0.0/0\nEndpoint = 1.2.3.4:51820\nPersistentKeepalive = 25\n"
 		val config = ConfigDataAmneziaWireguard(server = "1.2.3.4", serverPort = 51820, clientConfig = clientConfig)
-			.apply { url = "vpn://" + Base64.getUrlEncoder().withoutPadding().encodeToString(clientConfig.toByteArray()) }
 
 		assertTrue(ServerAddress.applyTo(config, "5.6.7.8"))
 
 		assertEquals("5.6.7.8", config.server)
 		assertTrue(config.clientConfig!!.contains("Endpoint = 5.6.7.8:51820"))
 		assertTrue(config.clientConfig!!.contains("AllowedIPs = 0.0.0.0/0"))
+		/*
+		 * The url column is varchar(255) and the vpn:// link is the whole client config in
+		 * base64, so the move must not put it there: writing it made the whole change fail.
+		 */
+		assertNull(config.url)
+		/* The link the user downloads is rebuilt on read, out of the moved client config. */
+		val link = config.fillFields().url!!
 		assertEquals(
 			"vpn://" + Base64.getUrlEncoder().withoutPadding().encodeToString(config.clientConfig!!.toByteArray()),
-			config.url,
+			link,
 		)
+		assertTrue(link.length > 255, "the link is longer than the column it must not be written to")
 	}
 
 	@Test

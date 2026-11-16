@@ -70,13 +70,15 @@ object ServerAddress {
 					moved(config.auxiliaryOutboundsJson, rewriteOutbounds(config.auxiliaryOutboundsJson, address))
 			}
 			is ConfigDataAmneziaWireguard -> {
+				/*
+				 * Moving the client config is enough, and the url column must be left alone:
+				 * the vpn:// link is that whole config in base64, far longer than the 255
+				 * characters the column holds. It is never stored — fillFields rebuilds it
+				 * from the client config on every read — so writing it here is what made the
+				 * move fail with "value too long for type character varying(255)".
+				 */
 				config.clientConfig = moved(config.clientConfig, rewriteTunnelConfig(config.clientConfig, address))
 				config.peers?.forEach { peer -> peer.server = moved(peer.server, address) }
-				/* fillFields is where the vpn:// link is defined: let it rebuild the link
-				   out of the client config that has just been moved. */
-				val link = config.url
-				config.fillFields()
-				if (config.url != link) changed = true
 			}
 			is ConfigDataWireguard -> config.peers?.forEach { peer -> peer.server = moved(peer.server, address) }
 		}
