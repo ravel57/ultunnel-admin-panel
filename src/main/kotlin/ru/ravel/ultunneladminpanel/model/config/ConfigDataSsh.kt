@@ -32,7 +32,7 @@ data class ConfigDataSsh(
 ) : ConfigData(id = id, server = server, type = type) {
 
 	override fun fillFields(): ConfigDataSsh {
-		this.server = proxy?.serverIp // super.server
+		this.server = proxy?.serverIp ?: this.server
 		this.type = super.type
 		tag = "proxy"
 		this.url = "${type}://${user}:${password}@${server}:${serverPort}"

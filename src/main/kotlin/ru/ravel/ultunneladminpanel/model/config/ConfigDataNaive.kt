@@ -43,7 +43,7 @@ data class ConfigDataNaive(
 ) : ConfigData(id = id, type = type, server = server) {
 
 	override fun fillFields(): ConfigDataNaive {
-		this.server = proxy?.serverIp// super.server
+		this.server = proxy?.serverIp ?: this.server
 		this.type = super.type
 		this.tag = "proxy"
 		this.url = buildString {

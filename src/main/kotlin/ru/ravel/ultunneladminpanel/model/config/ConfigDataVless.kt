@@ -44,7 +44,9 @@ data class ConfigDataVless(
 ) : ConfigData(id = id, type = type, server = server) {
 
 	override fun fillFields(): ConfigDataVless {
-		this.server = proxy?.serverIp // super.server
+		/* The stored address is kept in step with the server, so it is the fallback
+		   when the protocol itself carries no IP override. */
+		this.server = proxy?.serverIp ?: this.server
 		this.type = super.type
 		this.tag = "proxy"
 //		val encodedEch = URLEncoder.encode(tls?.ech?.config?.get(0) ?: "", "UTF-8")

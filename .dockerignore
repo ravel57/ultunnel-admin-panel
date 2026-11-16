@@ -1,0 +1,7 @@
+# Local artifacts must never enter the builder stage.
+.git
+.gradle
+build
+.idea
+.DS_Store
+**/.DS_Store

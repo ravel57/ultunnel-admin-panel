@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.*
+import ru.ravel.ultunneladminpanel.dto.ChangeServerIpRequest
 import ru.ravel.ultunneladminpanel.dto.ProxyBulkRequest
 import ru.ravel.ultunneladminpanel.dto.UserEnabledRequest
 import ru.ravel.ultunneladminpanel.dto.UserProxyTypeHost
@@ -42,6 +43,18 @@ class ApiController(
 		@RequestBody proxyServer: ProxyServer,
 	): ResponseEntity<Any> {
 		return ResponseEntity.ok().body(proxyServerService.editServer(proxyServer))
+	}
+
+
+	/**
+	 * Changes the address users connect to and rewrites it in every link and config
+	 * already issued to them. An empty serverIp puts the server's host back.
+	 */
+	@PostMapping("/change-server-ip")
+	fun changeServerIp(
+		@RequestBody request: ChangeServerIpRequest,
+	): ResponseEntity<Any> {
+		return ResponseEntity.ok().body(proxyServerService.changeServerIp(request.serverId, request.serverIp))
 	}
 
 
@@ -158,13 +171,15 @@ class ApiController(
 		@RequestParam platform: String = "",
 		response: HttpServletResponse,
 	): ResponseEntity<Any> {
+		val speedtestBases = proxyServerService.speedtestBaseUrls()
 		val configTemplateWithServers = proxyServerService.getProxyServer(secretKey)
-			.groupBy { it.serverName }
-			.map { (serverName, configs) ->
+			.groupBy { it.serverName to speedtestBases[it.proxy?.id] }
+			.map { (source, configs) ->
+                val (serverName, speedtestBaseUrl) = source
 				val strings = configs.map { config ->
 					ConfigTemplate.getConfig(config, platform)
 				}
-				val configTemplateWithServers = ConfigTemplateWithServers(serverName ?: "null", strings)
+				val configTemplateWithServers = ConfigTemplateWithServers(serverName ?: "null", strings, speedtestBaseUrl)
 				return@map objectMapper.writeValueAsString(configTemplateWithServers)
 			}
 		val filename = "configs.json"

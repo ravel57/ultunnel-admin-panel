@@ -10,7 +10,7 @@ FROM gradle:8.7.0-jdk21-alpine AS gradle
 COPY --chown=gradle:gradle . /home/gradle/
 COPY --from=nodejs /usr/src/node/ultunnel-front/dist/.   /home/gradle/src/main/resources/static/
 WORKDIR /home/gradle/
-RUN gradle bootJar
+RUN gradle --no-daemon clean bootJar
 
 FROM alpine/java:22-jdk AS java
 WORKDIR /home/java/

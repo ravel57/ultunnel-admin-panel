@@ -5,35 +5,26 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
 import jakarta.persistence.EntityManager
 import jakarta.transaction.Transactional
-import okhttp3.Cookie
-import okhttp3.CookieJar
-import okhttp3.FormBody
-import okhttp3.HttpUrl
+import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
-import org.megoru.impl.WgEasyAPI
-import org.megoru.io.UnsuccessfulHttpException
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import ru.ravel.ultunneladminpanel.component.ServerAddress
+import ru.ravel.ultunneladminpanel.component.SpeedtestBaseUrl
 import ru.ravel.ultunneladminpanel.component.createUnsafeOkHttpClient
 import ru.ravel.ultunneladminpanel.component.readBodyOrEmpty
+import ru.ravel.ultunneladminpanel.dto.ServerIpChangeResult
 import ru.ravel.ultunneladminpanel.model.Proxy
 import ru.ravel.ultunneladminpanel.model.ProxyServer
 import ru.ravel.ultunneladminpanel.model.ProxyType.*
 import ru.ravel.ultunneladminpanel.model.User
 import ru.ravel.ultunneladminpanel.model.config.*
-import ru.ravel.ultunneladminpanel.model.sui.SuiInbound
-import ru.ravel.ultunneladminpanel.model.sui.SuiInboundsResponse
-import ru.ravel.ultunneladminpanel.model.xui.ThreeXuiType
+import ru.ravel.ultunneladminpanel.repository.ConfigDataRepository
 import ru.ravel.ultunneladminpanel.repository.ProxyRepository
 import ru.ravel.ultunneladminpanel.repository.ProxyServerRepository
 import ru.ravel.ultunneladminpanel.repository.UserRepository
-import ru.ravel.ultunneladminpanel.repository.ConfigDataRepository
-import java.io.File
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets.UTF_8
 import java.util.*
@@ -190,6 +181,8 @@ class ProxyServerService(
         val id = requireNotNull(request.id)
         proxyServerRepository.lockServer(id) ?: error("Server not found")
         val server = proxyServerRepository.findById(id).orElseThrow()
+        /* Read before anything is overwritten: it is what the issued links still point at. */
+        val previousAddress = currentAddress(server)
         server.name = request.name
         server.host = request.host
         server.login = request.login
@@ -197,14 +190,83 @@ class ProxyServerService(
         server.useSubDomain = request.useSubDomain
         server.subdomain = request.subdomain
         server.port = request.port
-        server.serverIp = request.serverIp
+        server.serverIp = ServerAddress.normalize(request.serverIp)
         server.certificateFile = request.certificateFile
         server.privateKeyFile = request.privateKeyFile
+        server.speedtestBaseUrl = request.speedtestBaseUrl
         validateServerConnection(server)
+        /* The address may have moved (new IP, or a new host while no IP is set): carry it
+           into the protocols and into every config already issued to a user. */
+        propagateServerAddress(server, previousAddress)
         return proxyServerRepository.save(server)
     }
 
+    /**
+     * Points the server, its protocols and every config already issued to a user at [serverIp].
+     * An empty [serverIp] clears the override and puts the server's own host back in the links.
+     */
+    @Transactional
+    fun changeServerIp(serverId: Long, serverIp: String?): ServerIpChangeResult {
+        proxyServerRepository.lockServer(serverId) ?: error("Server not found")
+        val server = proxyServerRepository.findById(serverId).orElseThrow()
+        val previousAddress = currentAddress(server)
+        server.serverIp = ServerAddress.normalize(serverIp)
+        val result = propagateServerAddress(server, previousAddress)
+        proxyServerRepository.save(server)
+        return result
+    }
+
+    /** The address users are told to dial: the IP override when set, the server's host otherwise. */
+    private fun currentAddress(server: ProxyServer): String? =
+        server.serverIp?.takeIf { it.isNotBlank() } ?: server.host?.takeIf { it.isNotBlank() }
+
+    /**
+     * Carries the server's current address everywhere it was copied to: the protocol rows
+     * (where it also drives `route_exclude_address`), and the `server`, `url`, sing-box
+     * outbound JSON and client config of every config already issued to a user.
+     * [previousAddress] is only reported back, so the admin sees what the move replaced.
+     */
+    private fun propagateServerAddress(server: ProxyServer, previousAddress: String?): ServerIpChangeResult {
+        val newAddress = currentAddress(server) ?: error("Server address is missing")
+        val proxies = server.proxies.orEmpty()
+        val updatedProxies = proxies.count { proxy ->
+            (proxy.serverIp != server.serverIp).also { if (it) proxy.serverIp = server.serverIp }
+        }
+        if (updatedProxies > 0) proxyRepository.saveAll(proxies)
+
+        val proxyIds = proxies.mapNotNull { it.id }.toSet()
+        val configs = if (proxyIds.isEmpty()) emptyList() else configDataRepository.findAllByProxy_IdIn(proxyIds)
+        val updatedConfigs = configs.filter { ServerAddress.applyTo(it, newAddress) }
+        val updatedConfigIds = updatedConfigs.mapNotNull { it.id }.toSet()
+        if (updatedConfigs.isNotEmpty()) configDataRepository.saveAll(updatedConfigs)
+
+        val affectedUsers = if (updatedConfigIds.isEmpty()) 0 else userRepository.findAll()
+            .count { user -> user.proxiesConfigs.any { it.id in updatedConfigIds } }
+
+        if (updatedConfigs.isNotEmpty() || updatedProxies > 0) {
+            logger.info(
+                "server {} ({}) address {} -> {}: {} protocols, {} configs, {} users",
+                server.id, server.name, previousAddress, newAddress, updatedProxies, updatedConfigs.size, affectedUsers,
+            )
+        }
+
+        return ServerIpChangeResult(
+            serverId = server.id,
+            previousAddress = previousAddress,
+            currentAddress = newAddress,
+            serverIp = server.serverIp,
+            updatedProtocols = updatedProxies,
+            updatedConfigs = updatedConfigs.size,
+            affectedUsers = affectedUsers,
+        )
+    }
+
+    fun speedtestBaseUrls(): Map<Long, String?> = proxyServerRepository.findAll().flatMap { server ->
+        server.proxies.orEmpty().mapNotNull { proxy -> proxy.id?.let { it to server.speedtestBaseUrl } }
+    }.toMap()
+
     private fun validateServerConnection(server: ProxyServer) {
+        server.speedtestBaseUrl = SpeedtestBaseUrl.normalize(server.speedtestBaseUrl)
         server.name = server.name?.trim(); server.host = server.host?.trim()
         server.login = server.login?.trim(); server.subdomain = server.subdomain?.trim()
         server.serverIp = server.serverIp?.trim()?.takeIf { it.isNotEmpty() }

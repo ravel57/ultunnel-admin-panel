@@ -3,6 +3,22 @@
 The server owns the custom-panel login, password, subdomain/management port and
 public server IP. SSH retains its separate credentials and SSH port.
 
+## Changing the server IP
+
+The server manager has a "Сменить IP сервера" action (POST /api/v1/change-server-ip
+with serverId and serverIp; an empty serverIp falls back to the server's host).
+Editing the IP in the server parameters dialog does the same thing.
+
+The address users dial is frozen into every config the moment it is issued, so the
+change rewrites it in place: the server row, the serverIp of each of its protocols,
+and, for every stored user config, the server column, the share link, the sing-box
+outbound JSON (the outbound's "server" and each WireGuard peer "address"), the
+AmneziaWG client config and its vpn:// link, and the WireGuard peer rows. Only the
+dialled address moves; the TLS server name comes from the panel's inbound and stays,
+since it is usually the certificate's domain. The response reports how many protocols
+and configs were rewritten and how many users they belong to. Clients have to download
+their configuration again to pick up the new address.
+
 The New Protocol dialog only asks for server and protocol (except SSH). The admin
 calls POST /panel/api/inbounds/provision, then stores the returned inbound ID and
 protocol port. Ports are chosen on the hosting panel; management ports and protocol

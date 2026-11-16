@@ -32,5 +32,7 @@ data class ProxyServer(
     var serverIp: String? = null,
     var certificateFile: String? = null,
     var privateKeyFile: String? = null,
+    @Column(length = 2048)
+    var speedtestBaseUrl: String? = null,
 
 )

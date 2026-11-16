@@ -67,7 +67,7 @@ data class ConfigDataTrojan(
 		if (this.server.isNullOrBlank()) {
 			throw IllegalStateException("Trojan server is null — ошибка генерации")
 		}
-		this.server = proxy?.serverIp // super.server
+		this.server = proxy?.serverIp ?: this.server
 		this.type = "trojan"
 		this.tag = "proxy"
 		this.url = buildString {
