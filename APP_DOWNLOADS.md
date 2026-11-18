@@ -168,8 +168,10 @@ app:
 * `download-urls` — адреса, которые подставляются в ответ проверки обновления.
 
 Предел размера загрузки — `spring.servlet.multipart.max-file-size` (1 ГБ).
-В nginx для этих хостов нужен такой же `client_max_body_size`, иначе загрузка
-обрежется ещё до приложения.
+Такой же `client_max_body_size` нужен **на хосте админки**, а не на хостах
+раздачи: сборка заливается через `POST /api/v1/apps/upload`, то есть на тот же
+адрес, где открыта админка. По умолчанию в nginx стоит `client_max_body_size 1m`,
+и без правки загрузка установщика оборвётся с 413 ещё до приложения.
 
 ---
 
@@ -177,3 +179,17 @@ app:
 
 Готовый конфиг — [`nginx/downloads.ultunnel.ru.conf`](nginx/downloads.ultunnel.ru.conf):
 один `server` на все четыре хоста, платформа выбирается по имени хоста.
+
+nginx работает в контейнере `nginx_config_builder`, куда `/var/nginx_config_builder`
+смонтирован как `/etc/nginx`. Подключается только `conf.d` — в `nginx.conf` есть
+`include /etc/nginx/conf.d/*.conf;`, а `sites-available` не читается вовсе:
+
+```bash
+sudo cp nginx/downloads.ultunnel.ru.conf /var/nginx_config_builder/conf.d/
+sudo docker exec nginx_config_builder nginx -t
+sudo docker exec nginx_config_builder nginx -s reload
+```
+
+Проксируется в `upstream admin.ultunnel` — то же приложение, что обслуживает
+админку. Своего `upstream` с `127.0.0.1` в конфиге нет намеренно: сеть контейнера
+`bridge`, и этот адрес указывал бы на сам контейнер, а не на хост.
