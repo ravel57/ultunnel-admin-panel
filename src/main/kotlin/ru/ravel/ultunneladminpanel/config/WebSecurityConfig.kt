@@ -62,6 +62,11 @@ class WebSecurityConfig(
 					/* control.ultunnel.ru: no session, every call carries the user's secret key
 					   and ControlAuthInterceptor rejects it when it does not resolve. */
 					.requestMatchers("/control", "/control/**").permitAll()
+					/* win/mac/apk/chrome.ultunnel.ru: the application downloads and the
+					   version check are public by design — the client has no session and
+					   the installer is what a new user comes for. Uploading stays behind
+					   the admin session, under /api/v1/apps. */
+					.requestMatchers("/apps/**").permitAll()
 					.requestMatchers("/login", "/auth/**", "/api/v1/get-users-proxy-servers-singbox").permitAll()
 					/*
 					 * Spring dispatches an unhandled exception to /error, and Spring Security

@@ -16,6 +16,13 @@ spring:
     suffix: .html
     mode: HTML
     cache: false
+  servlet:
+    multipart:
+      # Installers are the largest thing the panel accepts; a macOS build is the
+      # one that gets close to this.
+      max-file-size: 1GB
+      max-request-size: 1GB
+      file-size-threshold: 1MB
 
 # control.ultunnel.ru — collection of visited domains and split routing
 app:
@@ -29,3 +36,18 @@ app:
     # history older than this is dropped by the nightly job (0 disables it)
     retention-days: 30
     cleanup-cron: "0 30 4 * * *"
+
+  # [win/mac/apk/chrome].ultunnel.ru — the client application's builds
+  releases:
+    # Where uploaded installers are written. Keep it on a volume: a rebuilt
+    # container with no volume starts out with no builds at all.
+    storage-dir: ${APP_RELEASES_DIR:data/app-releases}
+    # Builds kept per platform; the published one is never pruned. 0 keeps all.
+    keep-per-platform: 10
+    # The addresses handed back by the update check, i.e. the hosts users already
+    # have. nginx proxies each of them onto /apps/download/<platform> here.
+    download-urls:
+      windows: https://win.ultunnel.ru
+      macos: https://mac.ultunnel.ru
+      android: https://apk.ultunnel.ru
+      chrome: https://chrome.ultunnel.ru

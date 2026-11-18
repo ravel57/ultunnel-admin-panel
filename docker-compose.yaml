@@ -22,6 +22,12 @@ services:
       - 56485
     environment:
       - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/
+      - APP_RELEASES_DIR=/var/lib/ultunnel/app-releases
+    volumes:
+      - ./app-releases:/var/lib/ultunnel/app-releases
+
+volumes:
+  app-releases:
 
 networks:
   default:
