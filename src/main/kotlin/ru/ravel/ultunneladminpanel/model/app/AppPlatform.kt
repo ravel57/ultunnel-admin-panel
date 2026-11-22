@@ -17,7 +17,30 @@ enum class AppPlatform(
 ) {
 
 	WINDOWS("windows", "Windows", setOf("win", "win32", "win64", "windows", "exe", "msi"), listOf("exe", "msi", "zip")),
-	MACOS("macos", "macOS", setOf("mac", "macos", "osx", "darwin", "dmg", "pkg"), listOf("dmg", "pkg", "zip")),
+
+	/**
+	 * The build mac.ultunnel.ru has always served. The bare names — mac, osx,
+	 * dmg — stay on it, so nothing that already points here moves when the Intel
+	 * build is added beside it.
+	 */
+	MACOS(
+		"macos", "macOS (ARM)",
+		setOf("mac", "macos", "osx", "darwin", "dmg", "pkg", "mac-arm64", "mac_arm64", "arm64", "aarch64", "silicon"),
+		listOf("dmg", "pkg", "zip"),
+	),
+
+	/**
+	 * Intel Macs. A separate platform rather than a second file under [MACOS]:
+	 * the update check has to answer with the build for the architecture asking,
+	 * and one published build per platform is what makes that answer unambiguous.
+	 * Deliberately not reachable as a bare "x64" — Windows is x64 too.
+	 */
+	MACOS_X64(
+		"macos-x64", "macOS (Intel)",
+		setOf("mac_x64", "mac-x64", "macx64", "macos_x64", "macosx64", "mac-intel", "mac_intel", "macintel", "intel"),
+		listOf("dmg", "pkg", "zip"),
+	),
+
 	ANDROID("android", "Android", setOf("apk", "android", "aab"), listOf("apk", "aab")),
 	CHROME("chrome", "Chrome", setOf("chrome", "crx", "extension", "ext"), listOf("crx", "zip")),
 	;

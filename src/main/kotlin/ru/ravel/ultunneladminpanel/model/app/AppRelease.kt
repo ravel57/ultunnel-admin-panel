@@ -28,8 +28,14 @@ class AppRelease(
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	var id: Long? = null,
 
-	@Enumerated(EnumType.STRING)
-	@Column(name = "platform", nullable = false, length = 16)
+	/*
+	 * Converted, not @Enumerated: an enum column carries a check constraint
+	 * listing the values known when the table was created, and ddl-auto=update
+	 * never widens it. Adding a platform would then fail every upload of it in
+	 * the database. See AppPlatformConverter.
+	 */
+	@Convert(converter = AppPlatformConverter::class)
+	@Column(name = "platform", nullable = false, length = 32)
 	var platform: AppPlatform = AppPlatform.WINDOWS,
 
 	/** What the user sees, e.g. "1.4.2". Unique per platform. */

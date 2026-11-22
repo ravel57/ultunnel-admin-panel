@@ -49,5 +49,6 @@ app:
     download-urls:
       windows: https://win.ultunnel.ru
       macos: https://mac.ultunnel.ru
+      macos-x64: https://mac-x64.ultunnel.ru
       android: https://apk.ultunnel.ru
       chrome: https://chrome.ultunnel.ru

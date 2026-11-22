@@ -4,16 +4,34 @@
 скачивают, остались прежними — меняются только пути в nginx, которые теперь
 смотрят в `ultunnel-admin-panel`.
 
-| Платформа | Адрес                | Куда проксировать        |
-|-----------|----------------------|--------------------------|
-| Windows   | `win.ultunnel.ru`    | `/apps/download/windows` |
-| macOS     | `mac.ultunnel.ru`    | `/apps/download/macos`   |
-| Android   | `apk.ultunnel.ru`    | `/apps/download/android` |
-| Chrome    | `chrome.ultunnel.ru` | `/apps/download/chrome`  |
+| Платформа     | Адрес                 | Куда проксировать          |
+|---------------|-----------------------|----------------------------|
+| Windows       | `win.ultunnel.ru`     | `/apps/download/windows`   |
+| macOS (ARM)   | `mac.ultunnel.ru`     | `/apps/download/macos`     |
+| macOS (Intel) | `mac-x64.ultunnel.ru` | `/apps/download/macos-x64` |
+| Android       | `apk.ultunnel.ru`     | `/apps/download/android`   |
+| Chrome        | `chrome.ultunnel.ru`  | `/apps/download/chrome`    |
 
 Платформу в пути можно писать любым привычным именем: `win`, `windows`, `exe`;
-`mac`, `macos`, `dmg`; `apk`, `android`; `chrome`, `crx`. Так старый конфиг
-nginx переносится без переименований.
+`mac`, `macos`, `dmg`, `arm64`; `mac_x64`, `mac-x64`, `macx64`, `mac-intel`;
+`apk`, `android`; `chrome`, `crx`. Так старый конфиг nginx переносится без
+переименований.
+
+### Две сборки macOS
+
+ARM и Intel — **разные платформы**, а не два файла одной. Так проверка
+обновления отвечает той сборкой, которая нужна спросившему: один клиент на
+Intel не получит в ответ версию для Apple Silicon. Версии у них независимы,
+одинаковый номер на обеих допустим.
+
+Голые имена (`mac`, `macos`, `osx`, `dmg`) остались за ARM-сборкой, поэтому
+всё, что уже указывает на `mac.ultunnel.ru`, продолжает работать как работало.
+Намеренно **не** распознаётся голое `x64`: Windows тоже x64.
+
+Новый хост `mac-x64.ultunnel.ru` требует A-записи и включения в сертификат.
+Если заводить поддомен не хочется, Intel-сборка доступна и по пути
+`/apps/download/macos-x64` в самой админке — достаточно добавить `location`
+на любом существующем хосте.
 
 ---
 
@@ -31,6 +49,14 @@ nginx переносится без переименований.
 Файлы сборок **не** лежат в базе: установщик — это сотни мегабайт. На диске
 каталог из `app.releases.storage-dir`, в docker compose он вынесен на том
 `app-releases`. Без тома пересборка контейнера оставит адреса пустыми.
+
+Колонка `platform` хранится через `AppPlatformConverter`, а не как
+`@Enumerated`. Это не стилистика: на enum-колонку Hibernate вешает
+check-constraint со списком значений, известных на момент создания таблицы, и
+`ddl-auto: update` его никогда не расширяет. Добавление платформы тогда роняет
+её загрузку прямо в базе — приложение при этом считает, что всё в порядке.
+Старым базам constraint снимает `AppReleaseSchemaFixup` при старте; вручную это
+`alter table app_release drop constraint app_release_platform_check;`.
 
 ---
 
@@ -158,6 +184,7 @@ app:
     download-urls:
       windows: https://win.ultunnel.ru
       macos: https://mac.ultunnel.ru
+      macos-x64: https://mac-x64.ultunnel.ru
       android: https://apk.ultunnel.ru
       chrome: https://chrome.ultunnel.ru
 ```
