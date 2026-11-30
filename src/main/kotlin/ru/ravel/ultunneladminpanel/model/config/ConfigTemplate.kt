@@ -81,7 +81,7 @@ object ConfigTemplate {
 				"""
 				|{
 				|  "log": {
-				|    "level": "debug"
+				|    "level": "info"
 				|  },
 				|  "dns": {
 				|    "strategy": "ipv4_only",
@@ -168,7 +168,7 @@ object ConfigTemplate {
 				"""
 				|{
 				|  "log": {
-				|    "level": "debug"
+				|    "level": "info"
 				|  },
 				|  "dns": {
 				|    "strategy": "ipv4_only",
@@ -254,7 +254,7 @@ object ConfigTemplate {
 				"""
 				|{
 				|  "log": {
-				|    "level": "debug"
+				|    "level": "info"
 				|  },
 				|  "dns": {
 				|	"strategy": "ipv4_only",
@@ -308,7 +308,7 @@ object ConfigTemplate {
 				|	}
 				|  ],
 				|  "route": {
-				|	"auto_detect_interface": false,
+				|	"auto_detect_interface": true,
 				|	"default_domain_resolver": {
 				|	  "server": "bootstrap",
 				|	  "strategy": "ipv4_only"

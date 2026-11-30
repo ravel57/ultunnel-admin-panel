@@ -1,4 +1,10 @@
-server.port: 8081
+server:
+  port: 8081
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax
 
 spring:
   application.name: ultunnel-admin-panel
