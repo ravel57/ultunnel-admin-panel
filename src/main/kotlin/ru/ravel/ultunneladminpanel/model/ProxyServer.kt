@@ -34,5 +34,6 @@ data class ProxyServer(
     var privateKeyFile: String? = null,
     @Column(length = 2048)
     var speedtestBaseUrl: String? = null,
+    var hidden: Boolean? = false,
 
 )

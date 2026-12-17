@@ -173,6 +173,9 @@ class ProxyServerService(
         require(proxyServer.id == null && proxyServer.proxies.isNullOrEmpty()) { "Add protocols after creating the server" }
         validateServerConnection(proxyServer)
         proxyServer.proxies = mutableListOf()
+        if (proxyServer.speedtestBaseUrl.isNullOrBlank()) {
+            tryAutoConfigureSpeedtest(proxyServer)
+        }
         return proxyServerRepository.save(proxyServer)
     }
 
@@ -198,6 +201,9 @@ class ProxyServerService(
         /* The address may have moved (new IP, or a new host while no IP is set): carry it
            into the protocols and into every config already issued to a user. */
         propagateServerAddress(server, previousAddress)
+        if (server.speedtestBaseUrl.isNullOrBlank()) {
+            tryAutoConfigureSpeedtest(server)
+        }
         return proxyServerRepository.save(server)
     }
 
@@ -214,6 +220,14 @@ class ProxyServerService(
         val result = propagateServerAddress(server, previousAddress)
         proxyServerRepository.save(server)
         return result
+    }
+
+    @Transactional
+    fun setServerHidden(serverId: Long, hidden: Boolean): ProxyServer {
+        proxyServerRepository.lockServer(serverId) ?: error("Server not found")
+        val server = proxyServerRepository.findById(serverId).orElseThrow()
+        server.hidden = hidden
+        return proxyServerRepository.save(server)
     }
 
     /** The address users are told to dial: the IP override when set, the server's host otherwise. */
@@ -264,6 +278,57 @@ class ProxyServerService(
     fun speedtestBaseUrls(): Map<Long, String?> = proxyServerRepository.findAll().flatMap { server ->
         server.proxies.orEmpty().mapNotNull { proxy -> proxy.id?.let { it to server.speedtestBaseUrl } }
     }.toMap()
+
+    @Transactional
+    fun autoConfigureSpeedtest(serverId: Long): Map<String, Any?> {
+        proxyServerRepository.lockServer(serverId) ?: error("Server not found")
+        val server = proxyServerRepository.findById(serverId).orElseThrow()
+        validateServerConnection(server)
+        val result = configureSpeedtestOnPanel(server)
+        val publicBaseUrl = SpeedtestBaseUrl.normalize(result["publicBaseUrl"] as? String)
+        if (publicBaseUrl != null) {
+            server.speedtestBaseUrl = publicBaseUrl
+            proxyServerRepository.save(server)
+        }
+        return result
+    }
+
+    private fun tryAutoConfigureSpeedtest(server: ProxyServer) {
+        if (server.host.isNullOrBlank() || server.login.isNullOrBlank() || server.password.isNullOrBlank()) return
+        runCatching {
+            val result = configureSpeedtestOnPanel(server)
+            val publicBaseUrl = SpeedtestBaseUrl.normalize(result["publicBaseUrl"] as? String)
+            if (publicBaseUrl != null) {
+                server.speedtestBaseUrl = publicBaseUrl
+            }
+        }.onFailure { e ->
+            logger.warn("Auto-configure speedtest skipped for server {}: {}", server.name ?: server.host, e.message)
+        }
+    }
+
+    private fun configureSpeedtestOnPanel(server: ProxyServer): Map<String, Any?> {
+        val mapper = ObjectMapper()
+        val session = loginThreeXui(server.host!!, connectionProxy(server, Proxy(type = VLESS)), mapper)
+        val request = Request.Builder()
+            .url("${session.baseUrl}/panel/api/speedtest/configure")
+            .header("Cookie", session.cookie)
+            .header("X-CSRF-Token", session.csrfToken)
+            .post("{}".toByteArray().toRequestBody("application/json".toMediaType()))
+            .build()
+        val obj = readJsonResponse(session.client, request, mapper, "configure speedtest").path("obj")
+        val publicBaseUrl = obj.path("publicBaseUrl").asText("").trim().ifEmpty { null }
+        return linkedMapOf(
+            "enabled" to obj.path("enabled").asBoolean(false),
+            "subEnabled" to obj.path("subEnabled").asBoolean(false),
+            "iperfInstalled" to obj.path("iperfInstalled").asBoolean(false),
+            "publicBaseUrl" to publicBaseUrl,
+            "iperfHost" to obj.path("iperfHost").asText(""),
+            "loopbackMode" to obj.path("loopbackMode").asBoolean(false),
+            "portStart" to obj.path("portStart").asInt(0),
+            "portEnd" to obj.path("portEnd").asInt(0),
+            "restartRequired" to obj.path("restartRequired").asBoolean(false),
+        )
+    }
 
     private fun validateServerConnection(server: ProxyServer) {
         server.speedtestBaseUrl = SpeedtestBaseUrl.normalize(server.speedtestBaseUrl)
@@ -1326,10 +1391,18 @@ class ProxyServerService(
 
     }
     fun getProxyServer(secretKey: String): List<ConfigData> {
-        val configs = userRepository.findBySecretKey(secretKey)?.proxiesConfigs ?: return emptyList()
+        val allConfigs = userRepository.findBySecretKey(secretKey)?.proxiesConfigs ?: return emptyList()
+        val servers = proxyServerRepository.findAll()
+        val hiddenServers = servers.filter { it.hidden == true }
+        val hiddenProxyIds = hiddenServers.flatMap { it.proxies.orEmpty().mapNotNull { proxy -> proxy.id } }.toSet()
+        val hiddenServerNames = hiddenServers.mapNotNull { it.name }.toSet()
+        val configs = allConfigs.filter { config ->
+            val proxyId = config.proxy?.id
+            if (proxyId != null) proxyId !in hiddenProxyIds else config.serverName !in hiddenServerNames
+        }
         val tunnels = configs.filter { it is ConfigDataAmneziaWireguard || it is ConfigDataWireguard }
         if (tunnels.isNotEmpty()) {
-            val endpoints = proxyServerRepository.findAll().flatMap { server ->
+            val endpoints = servers.flatMap { server ->
                 val address = server.serverIp?.takeIf { it.isNotBlank() } ?: server.host
                 server.proxies.orEmpty().mapNotNull { proxy -> proxy.id?.let { it to address } }
             }.toMap()

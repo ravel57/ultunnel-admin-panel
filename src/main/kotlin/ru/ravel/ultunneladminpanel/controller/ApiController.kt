@@ -57,6 +57,22 @@ class ApiController(
 		return ResponseEntity.ok().body(proxyServerService.changeServerIp(request.serverId, request.serverIp))
 	}
 
+	@PostMapping("/auto-configure-speedtest/{serverId}")
+	fun autoConfigureSpeedtest(
+		@PathVariable serverId: Long,
+	): ResponseEntity<Any> {
+		return ResponseEntity.ok().body(proxyServerService.autoConfigureSpeedtest(serverId))
+	}
+
+	data class SetServerHiddenRequest(val serverId: Long, val hidden: Boolean)
+
+	@PostMapping("/set-server-hidden")
+	fun setServerHidden(
+		@RequestBody request: SetServerHiddenRequest,
+	): ResponseEntity<Any> {
+		return ResponseEntity.ok().body(proxyServerService.setServerHidden(request.serverId, request.hidden))
+	}
+
 
 	@DeleteMapping("/delete-server/{serverId}")
 	fun deleteServer(
